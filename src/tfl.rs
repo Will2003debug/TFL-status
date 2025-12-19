@@ -526,7 +526,7 @@ struct step {
 pub async fn handle_journey() {
     let mut start = String::new();
     let mut end = String::new();
-    println!("Enter your starting location:");
+    println!("Enter your starting location (Press 1 to select your current location):");
     stdin().read_line(&mut start).expect("Failed to read input");
     let mut start = start.trim().to_string();
     if start == "1".to_string() {
