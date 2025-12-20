@@ -281,7 +281,7 @@ fn fuzz(string1: String, string2: String) -> i64 {
 ///Possible Errors:
 ///Fails to read input
 ///Fails to parse input into u32
-pub async fn handle_input() {
+pub(crate) async fn handle_input() {
     let mut input = String::new();
     println!("1-Arrivals at a station\n2-Arrivals as a station to a station");
     io::stdin()

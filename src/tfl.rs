@@ -16,14 +16,14 @@ use std::{
 };
 use windows::Devices::Geolocation::Geolocator;
 #[derive(Hash, Eq, PartialEq, PartialOrd, Ord)]
-struct Arrival {
+pub(crate) struct Arrival {
     Destination: String,
     Line: String,
     Times: Vec<u32>,
 }
 
 impl Arrival {
-    fn print(&mut self) {
+    pub(crate) fn print(&mut self) {
         self.Times.truncate(2);
         let times_str: Vec<String> = self.Times.iter().map(|t| t.to_string()).collect();
         println!(
@@ -53,7 +53,7 @@ impl Arrival {
 ///Returns : Vec<Arrival>
 ///Possible Errors:
 ///No destinationName leading to user being shown "No destination"
-fn group(data: Vec<ArrivalData>) -> Vec<Arrival> {
+pub(crate) fn group(data: Vec<ArrivalData>) -> Vec<Arrival> {
     // Map each (line, destination) pair to an Arrival
     let mut map: HashMap<(String, String), Arrival> = HashMap::new();
 
@@ -96,7 +96,7 @@ struct parentchildren {
 }
 
 #[derive(Debug, Deserialize, Default, PartialEq, PartialOrd)]
-struct ArrivalData {
+pub(crate) struct ArrivalData {
     stationName: String,
     lineName: String,
     timeToStation: u32,
@@ -114,40 +114,11 @@ struct Name_Search {
 }
 
 #[derive(Debug)]
-struct requireddata {
-    disruption: String,
-    distype: String,
+pub(crate) struct requireddata {
+    pub(crate) disruption: String,
+    pub(crate) distype: String,
 }
-///Handles input when the user chooses arrivals for TFL services
-///Possible Errors:
-///Fails to read user input
-pub async fn handlearrival() {
-    let mut choice = String::new();
-    println!("1 - TFL services\n2 - National rail services");
-    io::stdin()
-        .read_line(&mut choice)
-        .expect("Failed to read input");
-    let choice = choice.trim().parse::<u32>().expect("failed to parse input");
-    if choice == 2 {
-        national_rail::handle_input().await;
-        exit(0);
-    }
-    let mut name = String::new();
-    println!("Give the stop name you want the arrivals for");
-    io::stdin()
-        .read_line(&mut name)
-        .expect("Failed to read input");
-    let id = get_id(&name).await;
-    for i in id {
-        let data = get_arrival_data(&i, &name).await;
-        let groups = group(data);
-        for mut arrival in groups {
-            arrival.print();
-        }
-    }
-}
-
-async fn get_arrival_data(id: &str, _name: &str) -> Vec<ArrivalData> {
+pub(crate) async fn get_arrival_data(id: &str, _name: &str) -> Vec<ArrivalData> {
     let url = format!(
         "https://api.tfl.gov.uk/stopPoint/{id}/Arrivals?app_id=departures&app_key=f006dfa6d16c4c71acfe88acda6bb157"
     );
@@ -170,43 +141,8 @@ async fn get_arrival_data(id: &str, _name: &str) -> Vec<ArrivalData> {
     data.sort_by_key(|i| i.timeToStation);
     data
 }
-
-pub async fn handledisruption() {
-    println!("1 - Rail services(Run by TFL)\n2 - Other\n3 - National rail services");
-    let mut input = String::new();
-    io::stdin().read_line(&mut input).unwrap();
-    let data =
-        match input.trim().parse::<u32>().unwrap() {
-            1 => getdata(
-                "https://api.tfl.gov.uk/Line/Mode/tube,overground,dlr,tram,elizabeth-line/status",
-            )
-            .await,
-            3 => {
-                national_rail::disruption().await;
-                exit(0);
-            }
-            _ => {
-                let mut route = String::new();
-                println!("What line / bus would you like the status of");
-                io::stdin().read_line(&mut route).unwrap_or_else(|_| 0);
-                let route = route.trim();
-                getdata(&format!("https://api.tfl.gov.uk/Line/{route}/Status")).await
-            }
-        };
-
-    for (line_name, item) in data {
-        if item.distype != "Good Service" {
-            println!("\nLine: {}", line_name);
-            println!("Status: {}", item.distype);
-            println!("Reason: {}", item.disruption);
-        }
-    }
-    if input.trim().parse::<u32>().unwrap() == 1 {
-        println!("\n\nGood Service on all other lines");
-    }
-}
-
-async fn get_id(name: &str) -> Vec<String> {
+///Gets the id for a station by searching for it with the TFL api
+pub(crate) async fn get_id(name: &str) -> Vec<String> {
     let name = name.replace(" ", "%20");
     let url = format!(
         "https://api.tfl.gov.uk/StopPoint/Search/{name}?app_id=departures&app_key=f006dfa6d16c4c71acfe88acda6bb157"
@@ -231,8 +167,8 @@ async fn get_id(name: &str) -> Vec<String> {
     }
     ids
 }
-
-async fn getdata(url: &str) -> Vec<(String, requireddata)> {
+///Gets data about disruptions using the TFL api
+pub(crate) async fn getdata(url: &str) -> Vec<(String, requireddata)> {
     let reqwest = reqwest::get(url).await.unwrap().text().await.unwrap();
     let moredata: Vec<Status_Parent> = serde_json::from_str(&reqwest).unwrap();
 
@@ -252,21 +188,8 @@ async fn getdata(url: &str) -> Vec<(String, requireddata)> {
     }
     results
 }
-
-pub async fn handlecrowding() {
-    let mut station = String::new();
-    println!("What station would you like crowding infomation for?");
-    io::stdin()
-        .read_line(&mut station)
-        .expect("Failed to read input");
-    let mut id = get_id(&station.trim()).await;
-    id.truncate(1);
-    for i in id {
-        print!("{} station is ", station.trim());
-        get_crowding_data(&i).await.print();
-    }
-}
-async fn get_crowding_data(id: &str) -> crowding {
+///Gets crowding data about a staton
+pub(crate) async fn get_crowding_data(id: &str) -> crowding {
     let text = reqwest::get(format!("https://api.tfl.gov.uk/crowding/{}/Live", id))
         .await
         .expect("Failed to make reqwest")
@@ -287,8 +210,9 @@ async fn get_crowding_data(id: &str) -> crowding {
 struct response {
     percentageOfBaseline: f32,
 }
-
-async fn get_location() -> String {
+///This function gets the users current location
+///NOTE : Only works on Windows as it uses the windows api
+pub(crate) async fn get_location() -> String {
     let locator = Geolocator::new().expect("Failed to create geolocator");
     let location = locator
         .GetGeopositionAsync()
@@ -301,14 +225,14 @@ async fn get_location() -> String {
     return format!("{} , {}", lat, long);
 }
 
-enum crowding {
+pub(crate) enum crowding {
     Quiet,
     Moderate,
     Busy,
     Unknown,
 }
 impl crowding {
-    fn print(&self) {
+    pub(crate) fn print(&self) {
         match self {
             Self::Quiet => println!("{}", "Quiet".bright_green()),
             Self::Moderate => println!("{}", "Moderate".bright_yellow()),
@@ -360,7 +284,7 @@ pub async fn journey_planner(postcode1: &str, postcode2: &str) {
     let json = json.unwrap();
     json.print();
 }
-
+///This function handles disambiguation
 async fn handle_disambiguation(json: &str, from: &str, to: &str) {
     let json: disambiguation_response = from_str(json).expect("Failed to deserialize");
     let mut from = from.to_string();
@@ -472,7 +396,7 @@ struct journeys {
     journeyVector: journey_vector,
 }
 impl journeys {
-    fn print(&self) {
+    pub(crate) fn print(&self) {
         let journey = &self.journeys[0];
         let legs = &journey.legs;
         for i in legs {
@@ -520,24 +444,4 @@ struct instruction {
 struct step {
     turnDirection: String,
     description: String,
-}
-///This function handles user input in order to provide the user with directions to get to a
-///certain destination
-pub async fn handle_journey() {
-    let mut start = String::new();
-    let mut end = String::new();
-    println!("Enter your starting location (Press 1 to select your current location):");
-    stdin().read_line(&mut start).expect("Failed to read input");
-    let mut start = start.trim().to_string();
-    if start == "1".to_string() {
-        start = get_location().await;
-    }
-
-    println!("Enter your Destination:");
-    stdin().read_line(&mut end).expect("Failed to read input");
-    let mut end = end.trim().to_string();
-    if end == "1".to_string() {
-        end = get_location().await;
-    }
-    journey_planner(&start.trim(), &end.trim()).await;
 }

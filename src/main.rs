@@ -1,6 +1,6 @@
 use std::process::exit;
 
-use status::tfl::{handle_journey, handlearrival, handlecrowding, handledisruption};
+use status::handlers::{handle_journey, handlearrival, handlecrowding, handledisruption};
 #[tokio::main]
 async fn main() {
     println!("1 - Journey planner\n2 - Arrivals\n3 - Disruption\n4 - Crowding");
