@@ -13,7 +13,7 @@ use reqwest::{
 };
 use serde::Deserialize;
 use serde_json::from_str;
-use std::io;
+use std::{io, sync::LazyLock};
 use tokio::fs::File;
 #[derive(Deserialize, PartialEq, Eq)]
 #[doc(hidden)]
@@ -41,6 +41,17 @@ struct Service {
     length: u32,
     destination: Vec<destination>,
 }
+const crs_codes: LazyLock<String> = LazyLock::new(|| {
+    tokio::task::block_in_place(|| {
+        reqwest::blocking::get(
+            "https://raw.githubusercontent.com/davwheat/uk-railway-stations/main/stations.json",
+        )
+        .expect("Failed to get stations.\nNo internet")
+        .text()
+        .expect("Failed to convert to text")
+    })
+});
+
 impl Service {
     fn print(&self) {
         let mut stations = Vec::with_capacity(self.subsequentCallingPoints.len());
@@ -152,16 +163,8 @@ async fn get_code(name: &str) -> String {
 /// ```
 #[doc(hidden)]
 pub async fn get_possiblitys(name: &str) -> Vec<Station> {
-    let name = name.trim();
-    let mut file = File::open("src/stations.json")
-        .await
-        .expect("Failed to open file");
-    let mut codes = String::new();
-    file.read_to_string(&mut codes)
-        .await
-        .expect("Failed to read codes");
     let mut codes: Vec<Station> =
-        serde_json::from_str(&codes).expect("failed to deserialize station json");
+        serde_json::from_str(&*crs_codes).expect("failed to deserialize station json");
 
     codes.sort_by_cached_key(|i| {
         (jaro_winkler(&name.to_lowercase(), &i.stationName.to_lowercase()) * 1000.0) as i64
